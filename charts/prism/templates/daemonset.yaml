@@ -2,14 +2,6 @@
   Validate required values
 */}}
 
-{{- if not .Values.prism.bootstrap.namespace }}
-  {{- fail "\n\nERROR: prism.bootstrap.namespace is required.\nPass it with:\n  --set prism.bootstrap.namespace=<your-namespace>\n" }}
-{{- end }}
-
-{{- if not .Values.prism.bootstrap.podSubstring }}
-  {{- fail "\n\nERROR: prism.bootstrap.podSubstring is required.\nPass it with:\n  --set prism.bootstrap.podSubstring=<your-pod-substring>\n" }}
-{{- end }}
-
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
@@ -71,8 +63,10 @@ spec:
             - "default"
             - "--clickhouse-url"
             - "http://sample-clickhouse-headless:8123"
+            {{- range $.Values.prism.bootstrap.namespaces }}
             - --containerd-container-filters
-            - "labels.io.kubernetes.pod.namespace=={{ .Values.prism.bootstrap.namespace }},labels.io.kubernetes.pod.name~={{ .Values.prism.bootstrap.podSubstring }}"
+            - "labels.io.kubernetes.pod.namespace=={{ . }}"
+            {{- end }}
           env:
             - name: CLICKHOUSE_PASSWORD
               valueFrom:

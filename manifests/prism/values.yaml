@@ -1,5 +1,9 @@
 prism: 
-  tag: "6ffe27c"
+  tag: "8bcdcaa"
   bootstrap:
-    namespace: "online-boutique"
-    podSubstring: "productcatalogservice"
+    namespaces: 
+    - media-microservices
+    - social-network
+    - hotel-reservation
+    - online-boutique
+    - otel-demo

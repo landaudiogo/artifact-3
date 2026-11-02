@@ -9,8 +9,7 @@ prism:
   tag: "09d8285"
   imageRepository: "dclandau/prism-agent"
   bootstrap:
-    namespace: ""
-    podSubstring: ""
+    namespaces: []
 
 clickhouse:
   storageClassName: local-path
