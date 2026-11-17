@@ -8,7 +8,8 @@ ON CLUSTER default
     image_name  Nullable(VARCHAR),
     image_hash  Nullable(VARCHAR)
 ) ENGINE = MergeTree
-PARTITION BY machine_id;
+PARTITION BY machine_id
+ORDER BY (machine_id, cgroup);
 
 CREATE TABLE IF NOT EXISTS default.docker 
 ON CLUSTER default 
@@ -66,7 +67,7 @@ ON CLUSTER default
     image_name      VARCHAR
 ) ENGINE = MergeTree
 PARTITION BY machine_id
-ORDER BY id;
+ORDER BY (machine_id, cgroup);
 
 CREATE TABLE IF NOT EXISTS default.k8s 
 ON CLUSTER default
@@ -100,7 +101,16 @@ ON CLUSTER default
     inserted_at         DateTime64
 ) ENGINE = MergeTree
 PARTITION BY local_machine_id
-ORDER BY inserted_at;
+ORDER BY (local_machine_id, local_inode_id);
+
+ALTER TABLE default.tcp_discovery_local
+ADD PROJECTION proj_remote (
+    SELECT *
+    ORDER BY remote_machine_id, remote_inode_id
+);
+
+ALTER TABLE default.tcp_discovery_local
+MATERIALIZE PROJECTION proj_remote;
 
 CREATE TABLE IF NOT EXISTS default.tcp_discovery 
 ON CLUSTER default

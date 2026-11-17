@@ -52,6 +52,7 @@ def _():
     # 2026-11-12 11:21:28,442 [INFO] manager - ['social-network'] had error SLO violations during fault injection period
     # 2026-11-12 11:21:28,497 [INFO] manager - ['social-network'] had latency SLO violations during fault injection period
 
+    # ✅
     # [1794585083.965039, 1794585143.965039] [1794585144.3660853, 1794585204.6032357]
     # 2026-11-13 16:52:24,155 [INFO] manager - found new baseline period [1794585083.965039; 1794585143.965039]
     # 2026-11-13 16:52:24,531 [INFO] manager.faults.service.net - execute network bandwidth limit: NetworkBandwidthParameters(uid='e0df74eb-a601-436b-938e-08e5091e0d98', namespace='social-network', pod='home-timeline-service-5bf788bc6b-j2zk5', rate='18479bit')
@@ -63,12 +64,12 @@ def _():
 
     import datetime as dt
     from datetime import datetime
-    baseline =  [1794476616.325674, 1794476676.325674]
+    baseline =  [1794585083.965039, 1794585143.965039]
     baseline_start = datetime.fromtimestamp(baseline[0], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     baseline_end = datetime.fromtimestamp(baseline[1], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     print(baseline_start, baseline_end)
 
-    compare = [1794476676.6237452, 1794476736.859165]
+    compare = [1794585144.3660853, 1794585204.6032357]
     compare_start = datetime.fromtimestamp(compare[0], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     compare_end = datetime.fromtimestamp(compare[1], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     print(compare_start, compare_end)
@@ -342,8 +343,7 @@ def _(baseline_end, engine, mo):
                     SUM(period_cumulative_diff) AS period_cumulative_diff,
                     SUM(cumulative_diff) AS cumulative_diff,
                     MAX(cumulative_send_bytes) - MIN(cumulative_send_bytes) AS period_send_bytes,
-                    -- MIN(p.cumulative_diff) AS cumulative_offset,
-                    countIf(p.cumulative_diff > 0) AS nsamples
+                    countIf(recv_bytes > 0 OR send_bytes > 0) AS nsamples
                 FROM pid_full_duplex_stats_ts p
                 GROUP BY 
                     period, 
@@ -358,17 +358,21 @@ def _(baseline_end, engine, mo):
             COALESCE(b.recv_machine_id, c.recv_machine_id) AS recv_machine_id, 
             COALESCE(b.recv_service, c.recv_service) AS recv_service, 
             COALESCE(b.recv_cgroup, c.recv_cgroup) AS recv_cgroup, 
-            (b.period_cumulative_diff)/b.period_send_bytes AS baseline_diff, b.nsamples AS baseline_nsamples, 
-            (c.period_cumulative_diff)/c.period_send_bytes AS compare_diff, c.nsamples AS compare_nsamples, 
+            (b.period_cumulative_diff)/b.period_send_bytes AS baseline_diff,
+            b.nsamples AS baseline_nsamples,
+            (c.period_cumulative_diff)/c.period_send_bytes AS compare_diff,
+            c.nsamples AS compare_nsamples,
             (compare_diff - baseline_diff)/GREATEST(baseline_diff, 1) AS degradation_score1,
-            (b.cumulative_diff)/b.period_send_bytes AS baseline_cumulative, b.nsamples AS baseline_nsamples, 
-            (c.cumulative_diff)/c.period_send_bytes AS compare_cumulative, c.nsamples AS compare_nsamples, 
+            (b.cumulative_diff)/b.period_send_bytes AS baseline_cumulative, 
+            b.nsamples AS baseline_nsamples, 
+            (c.cumulative_diff)/c.period_send_bytes AS compare_cumulative, 
+            c.nsamples AS compare_nsamples, 
             (compare_cumulative - baseline_cumulative)/GREATEST(baseline_cumulative, 1) AS degradation_score2,
             LEAST(degradation_score1, degradation_score2) AS degradation_score
         FROM (SELECT * FROM pid_full_duplex_stats WHERE period = 0) b
         FULL OUTER JOIN (SELECT * FROM pid_full_duplex_stats WHERE period = 1) c
             USING (send_machine_id, send_service, send_cgroup, recv_machine_id, recv_service, recv_cgroup)
-        WHERE degradation_score IS NOT NULL
+        WHERE isFinite(degradation_score)
         ORDER BY degradation_score DESC
         """,
         engine=engine
@@ -381,8 +385,8 @@ def _():
     send_service = "post-storage-mongodb"
 
 
-    send_service = "user-memcached"
-    recv_service = "nginx-thrift"
+    send_service = "payment-d88d58646-rgzq8"
+    recv_service = "otel-collector-agent-cmrc5"
     return recv_service, send_service
 
 
@@ -508,15 +512,7 @@ def _(baseline_end, engine, mo, recv_service, send_service):
                         ORDER BY ts_s
                     ) AS cumulative_derivative,
                     CASE WHEN period = 1 THEN
-                        -- 0
                         lbcd.last_baseline_cumulative_diff
-                        -- argMaxIf(cumulative_diff, ts_s, period = 0) OVER (
-                        --     PARTITION BY
-                        --         send_machine_id,
-                        --         send_pid,
-                        --         recv_machine_id,
-                        --         recv_pid
-                        -- )
                     ELSE 
                         0
                     END AS period_offset,
@@ -547,13 +543,51 @@ def _(baseline_end, engine, mo, recv_service, send_service):
         FROM pid_full_duplex_stats_ts pfds
         WHERE 
             -- recv_service LIKE '%{recv_service}%'
-            send_service LIKE '%{send_service}%'
+            -- send_service LIKE '%{send_service}%'
+            send_service LIKE '%{send_service}%' AND recv_service LIKE '%{recv_service}%'
             -- and recv_machine_id = 1501293252 AND recv_cgroup = '/kubernetes.slice/kubelet.service'
         ORDER BY send_machine_id, send_pid, recv_machine_id, recv_pid, ts_s
         """,
         engine=engine
     )
     return (full_duplex_stats,)
+
+
+@app.cell
+def _(alt, full_duplex_stats):
+    _data = full_duplex_stats
+    _data["label"] = _data[["send_machine_id", "send_service"]].astype(str).agg(" | ".join, axis=1)
+    _data
+
+    chart1 = (
+        alt.Chart(_data)
+        .mark_bar()
+        .encode(
+            x=alt.X("ts_s", title="Timestamp (s)"),
+            y=alt.Y("period_cumulative_diff:Q", title="Period Cumulative Diff"),
+            color=alt.Color("label:N", title="Machine | Service"),
+            tooltip=["ts_s", "label", "period_cumulative_diff"]
+        )
+        .properties(width="container", height=200)
+    )
+
+    chart2 = (
+        alt.Chart(_data)
+        .mark_bar()
+        .encode(
+            x=alt.X("ts_s", title="Timestamp (s)"),
+            y=alt.Y("cumulative_diff:Q", title="Cumulative Diff"),
+            color=alt.Color("label:N", title="Machine | Service"),
+            tooltip=["ts_s", "label", "cumulative_diff"]
+        )
+        .properties(width="container", height=200)
+    )
+
+    alt.vconcat(chart1, chart2).resolve_scale(
+        color="shared",
+        x="shared"
+    ).interactive()
+    return
 
 
 @app.cell
@@ -579,56 +613,15 @@ def _(alt, full_duplex_stats):
     _data["label"] = _data[["send_machine_id", "send_service"]].astype(str).agg(" | ".join, axis=1)
     _data
 
-    chart1 = (
-        alt.Chart(_data)
-        .mark_bar()
-        .encode(
-            x=alt.X("ts_s", title="Timestamp (s)"),
-            y=alt.Y("period_cumulative_diff:Q", title="Period Cumulative Diff"),
-            color=alt.Color("label:N", title="Machine | Service"),
-            tooltip=["ts_s", "label", "period_cumulative_diff"]
-        )
-        .properties(width="container", height=200)
-        # .properties(title="Period Cumulative Diff", width=300, height=250)
-    )
-
-    chart2 = (
-        alt.Chart(_data)
-        .mark_bar()
-        .encode(
-            x=alt.X("ts_s", title="Timestamp (s)"),
-            y=alt.Y("cumulative_diff:Q", title="Cumulative Diff"),
-            color=alt.Color("label:N", title="Machine | Service"),
-            tooltip=["ts_s", "label", "cumulative_diff"]
-        )
-        .properties(width="container", height=200)
-        # .properties(title="Cumulative Diff", width=300, height=250)
-    )
-
-    alt.vconcat(chart1, chart2).resolve_scale(
-        color="shared",
-        x="shared"
-    ).interactive()
-
-    # (
-    #     alt.Chart(_data)
-    #         .mark_bar()
-    #         .encode(x="ts_s", y="period_cumulative_diff", color=alt.Color("label:N"))
-    #         .interactive()
-    # )
-    return
-
-
-@app.cell
-def _(alt, full_duplex_stats):
-    _data = full_duplex_stats
-    _data["label"] = _data[["send_machine_id", "send_service"]].astype(str).agg(" | ".join, axis=1)
-    _data
-
     (
         alt.Chart(_data)
             .mark_bar()
-            .encode(x="ts_s", y="send_bytes", color=alt.Color("label:N"))
+            .encode(
+                x="ts_s",
+                y="send_bytes",
+                color=alt.Color("label:N"),
+                tooltip=["ts_s", "send_bytes"]
+            )
             .interactive()
     )
     return
@@ -643,7 +636,12 @@ def _(alt, full_duplex_stats):
     (
         alt.Chart(_data)
             .mark_bar()
-            .encode(x="ts_s", y="recv_bytes", color=alt.Color("label:N"))
+            .encode(
+                x="ts_s",
+                y="recv_bytes",
+                color=alt.Color("label:N"),
+                tooltip=["ts_s", "recv_bytes"]
+            )
             .interactive()
     )
     return
