@@ -37,12 +37,12 @@ def _():
 
     import datetime as dt
     from datetime import datetime
-    baseline = [1793633239.7196999, 1793633299.7196999]
+    baseline = [1794478767.8532436, 1794478827.8532436]
     baseline_start = datetime.fromtimestamp(baseline[0], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     baseline_end = datetime.fromtimestamp(baseline[1], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     print(baseline_start, baseline_end)
 
-    compare = [1793633300.0438771, 1793633360.6467583]
+    compare = [1794478828.0823908, 1794478888.3316834]
     compare_start = datetime.fromtimestamp(compare[0], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     compare_end = datetime.fromtimestamp(compare[1], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     print(compare_start, compare_end)
@@ -119,9 +119,9 @@ def _(
             )
         SELECT rq.*
         FROM rq_share rq
-        LEFT JOIN (SELECT DISTINCT * FROM process_context) p 
+        LEFT JOIN process_context p 
             ON rq.machine_id = p.machine_id AND rq.pid = p.pid
-        LEFT JOIN (SELECT DISTINCT * FROM k8s) k8s 
+        LEFT JOIN k8s 
             ON p.machine_id = k8s.machine_id AND p.cgroup = k8s.cgroup
         WHERE k8s.pod_name LIKE '%nginx-thrift%'
         """,

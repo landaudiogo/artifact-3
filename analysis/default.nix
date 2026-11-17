@@ -7,6 +7,7 @@ pkgs.mkShell {
             pandas
             sqlglot
             duckdb
+            altair
         ]))
     ];
 }
