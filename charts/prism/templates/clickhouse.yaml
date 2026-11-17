@@ -17,6 +17,11 @@ metadata:
 spec:
   replicas: {{ .Values.clickhouse.clickhouseReplicas }}
   shards: {{ .Values.clickhouse.clickhouseShards }} 
+  containerTemplate:
+    resources:
+      limits:
+        cpu: 1
+        memory: 4Gi
   dataVolumeClaimSpec:
     storageClassName: {{ .Values.clickhouse.storageClassName }}
     resources:
