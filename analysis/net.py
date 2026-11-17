@@ -28,12 +28,6 @@ def _():
 
 @app.cell
 def _():
-    # 2026-11-02 16:28:19,819 [INFO] manager - found new baseline period [1793633239.7196999; 1793633299.7196999]
-    # 2026-11-02 16:28:20,394 [INFO] manager.faults.service.cpu - started cpu reduce 935b1a4b-fe44-4c8b-909f-cd2d70860b56
-    # 2026-11-02 16:29:20,646 [INFO] manager.faults.service.cpu - recovered cpu reduce 935b1a4b-fe44-4c8b-909f-cd2d70860b56
-    # 2026-11-02 16:29:20,646 [INFO] manager - fault injection interval [1793633300.0438771; 1793633360.6467583]
-    # 2026-11-02 16:29:21,079 [INFO] manager - ['social-network'] had latency SLO violations during fault injection period
-
     # ✅
     # [1794476616.325674, 1794476676.325674]  [1794476676.6237452, 1794476736.859165]
     # 2026-11-12 10:44:36,450 [INFO] manager - found new baseline period [1794476616.325674; 1794476676.325674]
@@ -61,15 +55,42 @@ def _():
     # 2026-11-13 16:53:24,957 [INFO] manager - ['social-network'] had error SLO violations during fault injection period
     # 2026-11-13 16:53:24,978 [INFO] manager - ['social-network'] had latency SLO violations during fault injection period
 
+    # ✅
+    # [1794922934.0886476, 1794922994.0886476] - [1794922994.2850842, 1794923054.3579834]
+    # 2026-11-17 14:43:14,284 [INFO] manager - found new baseline period [1794922934.0886476; 1794922994.0886476]
+    # 2026-11-17 14:43:14,338 [INFO] manager.faults.service.net - execute network partition: namespace=media-microservices label_selector=app=movie-review-service
+    # 2026-11-17 14:44:14,357 [INFO] manager.faults.service.net - recover network partition: namespace=media-microservices label_selector=app=movie-review-service
+    # 2026-11-17 14:44:14,357 [INFO] manager - fault injection interval [1794922994.2850842; 1794923054.3579834]
+    # 2026-11-17 14:44:14,708 [INFO] manager - ['media-microservices'] had error SLO violations during fault injection period
+    # 2026-11-17 14:44:14,731 [INFO] manager - ['media-microservices'] had latency SLO violations during fault injection period
+
+    # ✅
+    # [1794923901.669995, 1794923961.669995] - [1794923961.7784097, 1794924022.0280511]
+    # 2026-11-17 14:59:21,778 [INFO] manager - found new baseline period [1794923901.669995; 1794923961.669995]
+    # 2026-11-17 14:59:21,882 [INFO] manager.faults.service.net - execute network partition: namespace=hotel-reservation label_selector=app=memcached-reserve-1-hotel-reservation-hotelres
+    # 2026-11-17 15:00:22,027 [INFO] manager.faults.service.net - recover network partition: namespace=hotel-reservation label_selector=app=memcached-reserve-1-hotel-reservation-hotelres
+    # 2026-11-17 15:00:22,028 [INFO] manager - fault injection interval [1794923961.7784097; 1794924022.0280511]
+    # 2026-11-17 15:00:22,909 [WARNING] manager - hotel-reservation had unexpected restarts
+    # 2026-11-17 15:00:22,952 [INFO] manager - ['hotel-reservation'] had error SLO violations during fault injection period
+
+    # ✅
+    # [1794924358.8323915, 1794924418.8323915] - [1794924418.9496462, 1794924479.1154528]
+    # 2026-11-17 15:06:58,949 [INFO] manager - found new baseline period [1794924358.8323915; 1794924418.8323915]
+    # 2026-11-17 15:06:59,034 [INFO] manager.faults.service.net - execute network partition: namespace=hotel-reservation label_selector=app=memcached-reserve-1-hotel-reservation-hotelres
+    # 2026-11-17 15:07:59,115 [INFO] manager.faults.service.net - recover network partition: namespace=hotel-reservation label_selector=app=memcached-reserve-1-hotel-reservation-hotelres
+    # 2026-11-17 15:07:59,115 [INFO] manager - fault injection interval [1794924418.9496462; 1794924479.1154528]
+    # 2026-11-17 15:07:59,441 [WARNING] manager - hotel-reservation had unexpected restarts
+    # 2026-11-17 15:07:59,458 [INFO] manager - ['hotel-reservation'] had error SLO violations during fault injection period
+
 
     import datetime as dt
     from datetime import datetime
-    baseline =  [1794585083.965039, 1794585143.965039]
+    baseline =  [1794923901.669995, 1794923961.669995]
     baseline_start = datetime.fromtimestamp(baseline[0], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     baseline_end = datetime.fromtimestamp(baseline[1], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     print(baseline_start, baseline_end)
 
-    compare = [1794585144.3660853, 1794585204.6032357]
+    compare = [1794923961.7784097, 1794924022.0280511]
     compare_start = datetime.fromtimestamp(compare[0], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     compare_end = datetime.fromtimestamp(compare[1], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     print(compare_start, compare_end)
@@ -202,7 +223,7 @@ def _(
 
 
 @app.cell
-def _(baseline_end, engine, mo):
+def _(baseline_end, compare_end, engine, mo):
     _df = mo.sql(
         f"""
         WITH 
@@ -291,7 +312,10 @@ def _(baseline_end, engine, mo):
                         fds.send_pid, 
                         fds.recv_machine_id, 
                         fds.recv_pid, 
-                        fds.ts_s WITH FILL STEP toIntervalSecond(1)
+                        fds.ts_s 
+                        WITH FILL 
+                        TO toDateTime('{compare_end}')
+                        STEP toIntervalSecond(1) 
                 ) pid_fds
                 LEFT JOIN service_context sc
                     ON pid_fds.send_machine_id = sc.machine_id AND pid_fds.send_pid = sc.pid
@@ -362,12 +386,12 @@ def _(baseline_end, engine, mo):
             b.nsamples AS baseline_nsamples,
             (c.period_cumulative_diff)/c.period_send_bytes AS compare_diff,
             c.nsamples AS compare_nsamples,
-            (compare_diff - baseline_diff)/GREATEST(baseline_diff, 1) AS degradation_score1,
+            ABS((compare_diff - baseline_diff)/GREATEST(baseline_diff, 1)) AS degradation_score1,
             (b.cumulative_diff)/b.period_send_bytes AS baseline_cumulative, 
             b.nsamples AS baseline_nsamples, 
             (c.cumulative_diff)/c.period_send_bytes AS compare_cumulative, 
             c.nsamples AS compare_nsamples, 
-            (compare_cumulative - baseline_cumulative)/GREATEST(baseline_cumulative, 1) AS degradation_score2,
+            ABS((compare_cumulative - baseline_cumulative)/GREATEST(baseline_cumulative, 1)) AS degradation_score2,
             LEAST(degradation_score1, degradation_score2) AS degradation_score
         FROM (SELECT * FROM pid_full_duplex_stats WHERE period = 0) b
         FULL OUTER JOIN (SELECT * FROM pid_full_duplex_stats WHERE period = 1) c
@@ -385,13 +409,13 @@ def _():
     send_service = "post-storage-mongodb"
 
 
-    send_service = "payment-d88d58646-rgzq8"
+    # send_service = "payment-d88d58646-rgzq8"
     recv_service = "otel-collector-agent-cmrc5"
     return recv_service, send_service
 
 
 @app.cell
-def _(baseline_end, engine, mo, recv_service, send_service):
+def _(baseline_end, compare_end, engine, mo, recv_service, send_service):
     full_duplex_stats = mo.sql(
         f"""
         WITH 
@@ -493,7 +517,10 @@ def _(baseline_end, engine, mo, recv_service, send_service):
                         fds.send_pid, 
                         fds.recv_machine_id, 
                         fds.recv_pid, 
-                        fds.ts_s WITH FILL STEP toIntervalSecond(1)
+                        fds.ts_s 
+                        WITH FILL 
+                        TO toDateTime('{compare_end}')
+                        STEP toIntervalSecond(1) 
                 ) pid_fds
                 LEFT JOIN service_context sc
                     ON pid_fds.send_machine_id = sc.machine_id AND pid_fds.send_pid = sc.pid
@@ -543,8 +570,8 @@ def _(baseline_end, engine, mo, recv_service, send_service):
         FROM pid_full_duplex_stats_ts pfds
         WHERE 
             -- recv_service LIKE '%{recv_service}%'
-            -- send_service LIKE '%{send_service}%'
-            send_service LIKE '%{send_service}%' AND recv_service LIKE '%{recv_service}%'
+            send_service LIKE '%{send_service}%'
+            -- send_service LIKE '%{send_service}%' AND recv_service LIKE '%{recv_service}%'
             -- and recv_machine_id = 1501293252 AND recv_cgroup = '/kubernetes.slice/kubelet.service'
         ORDER BY send_machine_id, send_pid, recv_machine_id, recv_pid, ts_s
         """,
