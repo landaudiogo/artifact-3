@@ -29,7 +29,7 @@ def _():
 @app.cell
 def _():
     # ✅
-    # [1794476616.325674, 1794476676.325674]  [1794476676.6237452, 1794476736.859165]
+    # [1794476616.325674, 1794476676.325674] - [1794476676.6237452, 1794476736.859165]
     # 2026-11-12 10:44:36,450 [INFO] manager - found new baseline period [1794476616.325674; 1794476676.325674]
     # 2026-11-12 10:44:36,781 [INFO] manager.faults.service.net - execute network bandwidth limit: NetworkBandwidthParameters(uid='5837ee30-bc0c-4be7-92bc-a987592e123f', namespace='social-network', pod='post-storage-mongodb-699d6f6c97-z9mvr', rate='729bit')
     # 2026-11-12 10:45:36,859 [INFO] manager.faults.service.net - recover network partition: namespace=NetworkBandwidthParameters(uid='5837ee30-bc0c-4be7-92bc-a987592e123f', namespace='social-network', pod='post-storage-mongodb-699d6f6c97-z9mvr', rate='729bit') label_selector=NetworkBandwidthParameters(uid='5837ee30-bc0c-4be7-92bc-a987592e123f', namespace='social-network', pod='post-storage-mongodb-699d6f6c97-z9mvr', rate='729bit')
@@ -82,25 +82,50 @@ def _():
     # 2026-11-17 15:07:59,441 [WARNING] manager - hotel-reservation had unexpected restarts
     # 2026-11-17 15:07:59,458 [INFO] manager - ['hotel-reservation'] had error SLO violations during fault injection period
 
+    # 🟨
+    # [1795017945.212193, 1795018005.212193] - [1795018005.4553692, 1795018065.5874274]
+    # 2026-11-18 17:06:45,359 [INFO] manager - found new baseline period [1795017945.212193; 1795018005.212193]
+    # 2026-11-18 17:06:45,501 [INFO] manager.faults.service.deploy - remove all deployment pods: namespace=online-boutique name=recommendationservice original_replicas=1
+    # 2026-11-18 17:07:45,587 [INFO] manager.faults.service.deploy - restore deployment to 1 replicas: namespace=online-boutique name=recommendationservice
+    # 2026-11-18 17:07:45,587 [INFO] manager - fault injection interval [1795018005.4553692; 1795018065.5874274]
+    # 2026-11-18 17:07:45,710 [INFO] manager - online-boutique has restarts for NamespaceRestart(name='online-boutique')
+
+    # ✅
+    # [1795019647.3192542, 1795019707.3192542] - [1795019707.541843, 1795019767.6490028]
+    # 2026-11-18 17:35:07,462 [INFO] manager - found new baseline period [1795019647.3192542; 1795019707.3192542]
+    # 2026-11-18 17:35:07,562 [INFO] manager.faults.service.deploy - remove all deployment pods: namespace=online-boutique name=recommendationservice original_replicas=1
+    # 2026-11-18 17:36:07,648 [INFO] manager.faults.service.deploy - restore deployment to 1 replicas: namespace=online-boutique name=recommendationservice
+    # 2026-11-18 17:36:07,649 [INFO] manager - fault injection interval [1795019707.541843; 1795019767.6490028]
+    # 2026-11-18 17:36:07,867 [INFO] manager - online-boutique has restarts for NamespaceRestart(name='online-boutique')
+
+    # ✅
+    # [1793632168.2914486, 1793632228.2914486] [1793632228.6833873, 1793632289.3554726]
+    # 2026-11-02 16:10:28,492 [INFO] manager - found new baseline period [1793632168.2914486; 1793632228.2914486]
+    # 2026-11-02 16:10:29,166 [INFO] manager.faults.service.memory - started memory reduce 8bf4d4e4-79fd-48f1-a9ce-7625625d05d1
+    # 2026-11-02 16:11:29,355 [INFO] manager.faults.service.memory - recovered memory reduce 8bf4d4e4-79fd-48f1-a9ce-7625625d05d1
+    # 2026-11-02 16:11:29,355 [INFO] manager - fault injection interval [1793632228.6833873; 1793632289.3554726]
+    # 2026-11-02 16:11:29,511 [INFO] manager - online-boutique has restarts for NamespaceRestart(name='online-boutique')
 
     import datetime as dt
     from datetime import datetime
-    baseline =  [1794923901.669995, 1794923961.669995]
+    baseline = [1793632168.2914486, 1793632228.2914486]
     baseline_start = datetime.fromtimestamp(baseline[0], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     baseline_end = datetime.fromtimestamp(baseline[1], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     print(baseline_start, baseline_end)
 
-    compare = [1794923961.7784097, 1794924022.0280511]
+    compare = [1793632228.6833873, 1793632289.3554726]
     compare_start = datetime.fromtimestamp(compare[0], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     compare_end = datetime.fromtimestamp(compare[1], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     print(compare_start, compare_end)
-    return baseline_end, baseline_start, compare_end
+    return baseline_end, baseline_start, compare_end, compare_start
 
 
 @app.cell(hide_code=True)
 def _(
+    baseline_end,
     baseline_start,
     compare_end,
+    compare_start,
     docker,
     engine,
     k8s,
@@ -195,17 +220,23 @@ def _(
             SELECT DISTINCT
                 t.machine_id AS machine_id, 
                 t.pid AS pid,
+                t.earliest_ts,
+                t.latest_ts,
+                (toDateTime('{baseline_end}') - earliest_ts) / (toDateTime('{baseline_end}') - toDateTime('{baseline_start}')) AS baseline_presence,
+        (latest_ts - toDateTime('{compare_start}')) / (toDateTime('{compare_end}') - toDateTime('{compare_start}')) AS compare_presence,
+                CASE WHEN compare_presence > 0 and baseline_presence > 0 THEN
+                    GREATEST(1 - (compare_presence/baseline_presence), 0)
+                ELSE 
+                    0
+                END AS restart_score,
                 pc.cgroup AS cgroup,
                 COALESCE(k8s.pod_name, d.name, t.comm) AS service_name,
                 k8s.namespace AS namespace
             FROM (
-                SELECT machine_id, pid, STRING_AGG(comm, ' | ') AS comm 
-                FROM (
-                    SELECT DISTINCT machine_id, pid, comm
-                    FROM taskstats
-                    WHERE ts > '{baseline_start}' AND ts < '{compare_end}'
-                        AND pid = tid
-                )
+                SELECT machine_id, pid, STRING_AGG(comm, ' | ') AS comm, MIN(ts) AS earliest_ts, MAX(ts) AS latest_ts
+                FROM taskstats
+                WHERE ts > '{baseline_start}' AND ts < '{compare_end}'
+                    AND pid = tid
                 GROUP BY machine_id, pid
             ) AS t
             LEFT JOIN process_context pc
@@ -276,6 +307,7 @@ def _(baseline_end, compare_end, engine, mo):
                     recv_machine_id,
                     rc.service_name AS recv_service,
                     rc.cgroup AS recv_cgroup,
+                    rc.restart_score AS restart_score,
                     recv_pid,
                     recv_bytes, 
                     SUM(send_bytes) OVER (
@@ -338,6 +370,7 @@ def _(baseline_end, compare_end, engine, mo):
                     ELSE
                         0
                     END AS period_offset,
+                    -- lbcd.last_baseline_c, baseline_cumulative)umulative_diff AS period_offset,
                     cumulative_diff - period_offset AS period_cumulative_diff
                 FROM _inner_pid_full_duplex_stats_ts
                 LEFT JOIN (
@@ -347,6 +380,7 @@ def _(baseline_end, compare_end, engine, mo):
                         send_pid, 
                         recv_machine_id, 
                         recv_pid,
+                        -- AVG(cumulative_diff) AS last_baseline_cumulative_diff
                         argMax(cumulative_diff, ts_s) AS last_baseline_cumulative_diff
                     FROM _inner_pid_full_duplex_stats_ts
                     WHERE _inner_pid_full_duplex_stats_ts.period = 0
@@ -367,37 +401,52 @@ def _(baseline_end, compare_end, engine, mo):
                     SUM(period_cumulative_diff) AS period_cumulative_diff,
                     SUM(cumulative_diff) AS cumulative_diff,
                     MAX(cumulative_send_bytes) - MIN(cumulative_send_bytes) AS period_send_bytes,
-                    countIf(recv_bytes > 0 OR send_bytes > 0) AS nsamples
+                    MAX(cumulative_recv_bytes) - MIN(cumulative_recv_bytes) AS period_recv_bytes,
+                    countIf(recv_bytes > 0 OR send_bytes > 0) AS nsamples,
+                    countIf(restart_score > 0.5) AS has_restarts
                 FROM pid_full_duplex_stats_ts p
                 GROUP BY 
                     period, 
-                    send_machine_id, send_service, send_cgroup, 
+                    send_machine_id, send_service, send_cgroup,
                     recv_machine_id, recv_service, recv_cgroup
                 ORDER BY send_machine_id, send_service, recv_machine_id, recv_service, period
             )
         SELECT 
+            --metadata
             COALESCE(b.send_machine_id, c.send_machine_id) AS send_machine_id, 
             COALESCE(b.send_service, c.send_service) AS send_service, 
             COALESCE(b.send_cgroup, c.send_cgroup) AS send_cgroup,
             COALESCE(b.recv_machine_id, c.recv_machine_id) AS recv_machine_id, 
             COALESCE(b.recv_service, c.recv_service) AS recv_service, 
             COALESCE(b.recv_cgroup, c.recv_cgroup) AS recv_cgroup, 
-            (b.period_cumulative_diff)/b.period_send_bytes AS baseline_diff,
+            --stats
             b.nsamples AS baseline_nsamples,
-            (c.period_cumulative_diff)/c.period_send_bytes AS compare_diff,
             c.nsamples AS compare_nsamples,
-            ABS((compare_diff - baseline_diff)/GREATEST(baseline_diff, 1)) AS degradation_score1,
-            (b.cumulative_diff)/b.period_send_bytes AS baseline_cumulative, 
-            b.nsamples AS baseline_nsamples, 
-            (c.cumulative_diff)/c.period_send_bytes AS compare_cumulative, 
-            c.nsamples AS compare_nsamples, 
-            ABS((compare_cumulative - baseline_cumulative)/GREATEST(baseline_cumulative, 1)) AS degradation_score2,
-            LEAST(degradation_score1, degradation_score2) AS degradation_score
+            b.period_send_bytes AS baseline_send_bytes,
+            c.period_send_bytes AS compare_send_bytes,
+            b.period_recv_bytes AS baseline_recv_bytes,
+            c.period_recv_bytes AS compare_recv_bytes,
+            --
+            (b.period_cumulative_diff)/GREATEST(b.period_send_bytes, 1) AS baseline_diff,
+            (b.cumulative_diff)/GREATEST(b.period_send_bytes, 1) AS baseline_cumulative,
+            (c.period_cumulative_diff)/GREATEST(c.period_send_bytes, 1) AS compare_diff,
+            (c.cumulative_diff)/GREATEST(c.period_send_bytes, 1) AS compare_cumulative, 
+            --scores
+            ABS(pow(GREATEST(compare_diff, baseline_diff) - baseline_diff, 2)/GREATEST(baseline_diff, 0.01)) AS degradation_score1,
+            ABS(pow(GREATEST(compare_cumulative, baseline_cumulative) - baseline_cumulative, 2)/GREATEST(ABS(baseline_cumulative), 0.01)) AS degradation_score2,
+
+            CASE WHEN compare_diff >= 0 AND degradation_score1 < degradation_score2 THEN
+                degradation_score1
+            ELSE
+                degradation_score2
+            END AS final_score,
+            -- LEAST(degradation_score1, degradation_score2) AS final_score,
+            has_restarts > 0 AS has_restarts
         FROM (SELECT * FROM pid_full_duplex_stats WHERE period = 0) b
         FULL OUTER JOIN (SELECT * FROM pid_full_duplex_stats WHERE period = 1) c
             USING (send_machine_id, send_service, send_cgroup, recv_machine_id, recv_service, recv_cgroup)
-        WHERE isFinite(degradation_score)
-        ORDER BY degradation_score DESC
+        WHERE isFinite(final_score) AND baseline_nsamples > 10
+        ORDER BY final_score DESC
         """,
         engine=engine
     )
@@ -406,11 +455,11 @@ def _(baseline_end, compare_end, engine, mo):
 
 @app.cell
 def _():
-    send_service = "post-storage-mongodb"
+    send_service = "home-timeline-service-5bf788bc6b-b5v4f"
 
 
     # send_service = "payment-d88d58646-rgzq8"
-    recv_service = "otel-collector-agent-cmrc5"
+    recv_service = "social-graph-service-698bb6c746-qc75s"
     return recv_service, send_service
 
 
@@ -530,7 +579,7 @@ def _(baseline_end, compare_end, engine, mo, recv_service, send_service):
             pid_full_duplex_stats_ts AS (
                 SELECT 
                     *, 
-                    cumulative_diff - LAG(cumulative_send_bytes - cumulative_recv_bytes) OVER (
+                    cumulative_diff - LAG(cumulative_diff) OVER (
                         PARTITION BY 
                             send_machine_id,
                             send_pid,
@@ -540,9 +589,10 @@ def _(baseline_end, compare_end, engine, mo, recv_service, send_service):
                     ) AS cumulative_derivative,
                     CASE WHEN period = 1 THEN
                         lbcd.last_baseline_cumulative_diff
-                    ELSE 
+                    ELSE
                         0
                     END AS period_offset,
+                    -- lbcd.last_baseline_cumulative_diff AS period_offset,
                     cumulative_diff - period_offset AS period_cumulative_diff
                 FROM _inner_pid_full_duplex_stats_ts
                 LEFT JOIN (
@@ -552,6 +602,7 @@ def _(baseline_end, compare_end, engine, mo, recv_service, send_service):
                         send_pid, 
                         recv_machine_id, 
                         recv_pid,
+                        -- AVG(cumulative_diff) AS last_baseline_cumulative_diff
                         argMax(cumulative_diff, ts_s) AS last_baseline_cumulative_diff
                     FROM _inner_pid_full_duplex_stats_ts
                     WHERE _inner_pid_full_duplex_stats_ts.period = 0
@@ -570,9 +621,9 @@ def _(baseline_end, compare_end, engine, mo, recv_service, send_service):
         FROM pid_full_duplex_stats_ts pfds
         WHERE 
             -- recv_service LIKE '%{recv_service}%'
-            send_service LIKE '%{send_service}%'
-            -- send_service LIKE '%{send_service}%' AND recv_service LIKE '%{recv_service}%'
-            -- and recv_machine_id = 1501293252 AND recv_cgroup = '/kubernetes.slice/kubelet.service'
+            -- send_service LIKE '%{send_service}%'
+            send_service LIKE '%{send_service}%' AND recv_service LIKE '%{recv_service}%'
+            -- send_machine_id = 3429088057 AND send_cgroup = '/kubernetes.slice/kube-apiserver.service' AND recv_machine_id = 2397696869 AND recv_service = 'otel-collector-agent-94vvm'
         ORDER BY send_machine_id, send_pid, recv_machine_id, recv_pid, ts_s
         """,
         engine=engine
@@ -637,7 +688,7 @@ def _(full_duplex_stats):
 @app.cell
 def _(alt, full_duplex_stats):
     _data = full_duplex_stats
-    _data["label"] = _data[["send_machine_id", "send_service"]].astype(str).agg(" | ".join, axis=1)
+    _data["label"] = _data[["recv_machine_id", "recv_service"]].astype(str).agg(" | ".join, axis=1)
     _data
 
     (
@@ -657,7 +708,7 @@ def _(alt, full_duplex_stats):
 @app.cell
 def _(alt, full_duplex_stats):
     _data = full_duplex_stats
-    _data["label"] = _data[["send_machine_id", "send_service"]].astype(str).agg(" | ".join, axis=1)
+    _data["label"] = _data[["recv_machine_id", "recv_service"]].astype(str).agg(" | ".join, axis=1)
     _data
 
     (
