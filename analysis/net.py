@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.13.6"
+__generated_with = "0.23.10"
 app = marimo.App(width="full")
 
 
@@ -23,6 +23,7 @@ def _():
 @app.cell
 def _():
     import marimo as mo
+
     return (mo,)
 
 
@@ -108,33 +109,20 @@ def _():
 
     import datetime as dt
     from datetime import datetime
-    baseline = [1793632168.2914486, 1793632228.2914486]
+    baseline = [1794478767.8532436, 1794478827.8532436]
     baseline_start = datetime.fromtimestamp(baseline[0], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     baseline_end = datetime.fromtimestamp(baseline[1], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     print(baseline_start, baseline_end)
 
-    compare = [1793632228.6833873, 1793632289.3554726]
+    compare = [1794478828.0823908, 1794478888.3316834]
     compare_start = datetime.fromtimestamp(compare[0], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     compare_end = datetime.fromtimestamp(compare[1], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     print(compare_start, compare_end)
     return baseline_end, baseline_start, compare_end, compare_start
 
 
-@app.cell(hide_code=True)
-def _(
-    baseline_end,
-    baseline_start,
-    compare_end,
-    compare_start,
-    docker,
-    engine,
-    k8s,
-    mo,
-    pid_tcp_sock_ts,
-    process_context,
-    taskstats,
-    tcp_discovery,
-):
+@app.cell
+def _(baseline_start, compare_end, engine, mo, tcp_discovery):
     mo.sql(
         f"""
         CREATE OR REPLACE TEMPORARY TABLE pid_tcp_sock_ts AS (
@@ -214,50 +202,57 @@ def _(
         engine=engine
     )
 
-    mo.sql(
-        f"""
-        CREATE OR REPLACE TEMPORARY TABLE service_context AS (
-            SELECT DISTINCT
-                t.machine_id AS machine_id, 
-                t.pid AS pid,
-                t.earliest_ts,
-                t.latest_ts,
-                (toDateTime('{baseline_end}') - earliest_ts) / (toDateTime('{baseline_end}') - toDateTime('{baseline_start}')) AS baseline_presence,
-        (latest_ts - toDateTime('{compare_start}')) / (toDateTime('{compare_end}') - toDateTime('{compare_start}')) AS compare_presence,
-                CASE WHEN compare_presence > 0 and baseline_presence > 0 THEN
-                    GREATEST(1 - (compare_presence/baseline_presence), 0)
-                ELSE 
-                    0
-                END AS restart_score,
-                pc.cgroup AS cgroup,
-                COALESCE(k8s.pod_name, d.name, t.comm) AS service_name,
-                k8s.namespace AS namespace
-            FROM (
-                SELECT machine_id, pid, STRING_AGG(comm, ' | ') AS comm, MIN(ts) AS earliest_ts, MAX(ts) AS latest_ts
-                FROM taskstats
-                WHERE ts > '{baseline_start}' AND ts < '{compare_end}'
-                    AND pid = tid
-                GROUP BY machine_id, pid
-            ) AS t
-            LEFT JOIN process_context pc
-                ON pc.machine_id = t.machine_id AND pc.pid = t.pid
-            LEFT JOIN k8s
-                ON k8s.machine_id = pc.machine_id AND k8s.cgroup = pc.cgroup
-            LEFT JOIN docker d
-                ON d.machine_id = pc.machine_id AND d.cgroup = pc.cgroup
-        )
-        """,
-        output=False,
-        engine=engine
-    )
     return
 
 
 @app.cell
-def _(baseline_end, compare_end, engine, mo):
+def _(
+    baseline_end,
+    baseline_start,
+    compare_end,
+    compare_start,
+    docker,
+    engine,
+    k8s,
+    mo,
+    pid_tcp_pid_lookup,
+    pid_tcp_sock_ts,
+    process_context,
+    taskstats,
+):
     _df = mo.sql(
         f"""
         WITH 
+            service_context AS (
+                SELECT DISTINCT
+                    t.machine_id AS machine_id, 
+                    t.pid AS pid,
+                    t.earliest_ts,
+                    t.latest_ts,
+                    (toDateTime('{baseline_end}') - earliest_ts) / (toDateTime('{baseline_end}') - toDateTime('{baseline_start}')) AS baseline_presence,
+            (latest_ts - toDateTime('{compare_start}')) / (toDateTime('{compare_end}') - toDateTime('{compare_start}')) AS compare_presence,
+                    CASE WHEN compare_presence > 0 and baseline_presence > 0 THEN
+                        GREATEST(1 - (compare_presence/baseline_presence), 0)
+                    ELSE 
+                        0
+                    END AS restart_score,
+                    pc.cgroup AS cgroup,
+                    COALESCE(k8s.pod_name, d.name, t.comm) AS service_name,
+                    k8s.namespace AS namespace
+                FROM (
+                    SELECT machine_id, pid, STRING_AGG(comm, ' | ') AS comm, MIN(ts) AS earliest_ts, MAX(ts) AS latest_ts
+                    FROM taskstats
+                    WHERE ts > '{baseline_start}' AND ts < '{compare_end}'
+                        AND pid = tid
+                    GROUP BY machine_id, pid
+                ) AS t
+                LEFT JOIN process_context pc
+                    ON pc.machine_id = t.machine_id AND pc.pid = t.pid
+                LEFT JOIN k8s
+                    ON k8s.machine_id = pc.machine_id AND k8s.cgroup = pc.cgroup
+                LEFT JOIN docker d
+                    ON d.machine_id = pc.machine_id AND d.cgroup = pc.cgroup
+            ),
             send AS (
                 SELECT 
                     psts.ts_s, psts.machine_id AS local_machine_id, psts.pid AS local_pid, psts.inode_id AS local_inode_id, psts.total_bytes AS send_bytes,
@@ -455,11 +450,11 @@ def _(baseline_end, compare_end, engine, mo):
 
 @app.cell
 def _():
-    send_service = "home-timeline-service-5bf788bc6b-b5v4f"
+    send_service = "user-memcached-67df645c5c-kxrgs"
 
 
     # send_service = "payment-d88d58646-rgzq8"
-    recv_service = "social-graph-service-698bb6c746-qc75s"
+    recv_service = "sample-clickhouse-0-0-0"
     return recv_service, send_service
 
 
@@ -620,9 +615,9 @@ def _(baseline_end, compare_end, engine, mo, recv_service, send_service):
             pfds.*
         FROM pid_full_duplex_stats_ts pfds
         WHERE 
-            -- recv_service LIKE '%{recv_service}%'
+            recv_service LIKE '%{recv_service}%'
             -- send_service LIKE '%{send_service}%'
-            send_service LIKE '%{send_service}%' AND recv_service LIKE '%{recv_service}%'
+            -- send_service LIKE '%{send_service}%' AND recv_service LIKE '%{recv_service}%'
             -- send_machine_id = 3429088057 AND send_cgroup = '/kubernetes.slice/kube-apiserver.service' AND recv_machine_id = 2397696869 AND recv_service = 'otel-collector-agent-94vvm'
         ORDER BY send_machine_id, send_pid, recv_machine_id, recv_pid, ts_s
         """,
@@ -688,7 +683,7 @@ def _(full_duplex_stats):
 @app.cell
 def _(alt, full_duplex_stats):
     _data = full_duplex_stats
-    _data["label"] = _data[["recv_machine_id", "recv_service"]].astype(str).agg(" | ".join, axis=1)
+    _data["label"] = _data[["send_machine_id", "send_service"]].astype(str).agg(" | ".join, axis=1)
     _data
 
     (
