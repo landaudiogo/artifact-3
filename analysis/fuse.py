@@ -1,6 +1,7 @@
 import clickhouse_connect
 import os
 import pandas as pd
+import numpy as np
 import datetime as dt
 import json
 
@@ -68,7 +69,7 @@ net["label"] = (
     + " -> "
     + net[["recv_machine_id", "recv_service"]].astype(str).agg(" | ".join, axis=1)
 )
-net["type"] = "network-link"
+net["type"] = np.where(net["has_restarts"] == 0, "network-link", "pod_restart")
 result = pd.concat([result, net.loc[:, ["label", "type", "score"]]], ignore_index=True)
 
 result = result.loc[result["score"] > 1, :].dropna().sort_values(by="score", ascending=False)
