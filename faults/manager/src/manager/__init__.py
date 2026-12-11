@@ -38,7 +38,7 @@ class Controller:
 
         if faults is None:
             faults = []
-        self.faults = faults
+        self.faults_list = faults
         self.fault_creator = Fault()
 
 
@@ -109,7 +109,7 @@ class Controller:
                     await asyncio.sleep(backoff_interval.total_seconds())
                     continue
 
-                logger.info(f"found new baseline period [{start_epoch}; {end_epoch}]")
+                logger.info(f"found new baseline period [{start_epoch}, {end_epoch}]")
                 return True
 
             # We don't want to restart when we no longer have any more attempts
@@ -134,15 +134,23 @@ class Controller:
         await asyncio.gather(*wait_ready_handles)
         await asyncio.gather(*set_load_handles)
 
-    async def inject_fault(self, fault, fault_interval: timedelta = timedelta(minutes=1)):
-        fault = self.fault_creator.from_manifest(fault)
-        fault.prepare()
+    async def inject_faults(self, faults, fault_interval: timedelta = timedelta(minutes=1)):
+        faults = [self.fault_creator.from_manifest(fault) for fault in faults]
+        for fault in faults:
+            fault.prepare()
+
         start_epoch = time.time()
-        fault.execute()
+        for fault in faults:
+            fault.execute()
+
         await asyncio.sleep(fault_interval.total_seconds())
-        fault.recover()
+
+        for fault in faults:
+            fault.recover()
+
         end_epoch = time.time()
-        logger.info(f"fault injection interval [{start_epoch}; {end_epoch}]")
+        logger.info(f"fault injection interval [{start_epoch}, {end_epoch}]")
+
         error_handles, restart_handles, latency_handles = [], [], []
         for application in self.applications:
             error_handles.append(application.slo_error(start_epoch, end_epoch))
@@ -175,11 +183,11 @@ class Controller:
 
     def control_loop(self):
         loop = asyncio.get_event_loop()
-        loop.run_until_complete(self.bootstrap())
+        # loop.run_until_complete(self.bootstrap())
 
-        for fault in self.faults:
-            loop.run_until_complete(self.create_baseline())
-            loop.run_until_complete(self.inject_fault(fault))
+        # for faults in self.faults_list:
+        #     loop.run_until_complete(self.create_baseline())
+        #     loop.run_until_complete(self.inject_faults(faults))
 
         # self.cleanup()
 
