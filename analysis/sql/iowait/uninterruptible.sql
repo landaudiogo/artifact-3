@@ -90,6 +90,7 @@ WITH
     )
 
 SELECT
+    sc.namespace AS namespace,
     sc.service_name AS service_name,
     sc.earliest_ts,
     sc.latest_ts,

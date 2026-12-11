@@ -79,6 +79,7 @@ WITH
     )
 
 SELECT
+    sc.namespace AS namespace,
     sc.service_name AS service_name,
     COALESCE(b.machine_id, c.machine_id) AS machine_id,
     COALESCE(b.pid, c.pid) AS pid,

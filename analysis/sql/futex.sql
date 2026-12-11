@@ -174,6 +174,7 @@ WITH
     		period, 
     		machine_id,
     		pid,
+            sc.namespace,
     		sc.service_name,
     		CASE WHEN period = 0 THEN toDateTime('{baseline_end}') - toDateTime('{baseline_start}') ELSE toDateTime('{compare_end}') - toDateTime('{compare_start}') END AS period_duration,
     		SUM(total_time)/(period_duration*1e9) AS total_time,
@@ -183,12 +184,13 @@ WITH
         	using (machine_id, futex_key_addr, futex_key_word, futex_key_offset)
         left join service_context sc
         	using (machine_id, pid)
-        GROUP BY period, machine_id, pid, sc.service_name
+        GROUP BY period, machine_id, pid, sc.service_name, sc.namespace
         ORDER BY machine_id, pid, sc.service_name
     )
 SELECT 
     COALESCE(b.machine_id, c.machine_id) AS machine_id,
     COALESCE(b.pid, c.pid) AS pid,
+    COALESCE(b.namespace, c.namespace) AS namespace,
     COALESCE(b.service_name, c.service_name) AS service_name,
     COALESCE(b.total_time, 0) AS baseline_total,
     COALESCE(c.total_time, 0) AS compare_total,

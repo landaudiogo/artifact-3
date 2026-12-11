@@ -71,11 +71,13 @@ WITH
             ts_s, 
             CASE WHEN ts_s < '{baseline_end}' THEN 0 ELSE 1 END AS period,
             send_machine_id, 
+            sc.namespace AS send_namespace,
             sc.service_name AS send_service,
             sc.cgroup AS send_cgroup,
             send_pid,
             send_bytes, 
             recv_machine_id,
+            rc.namespace AS recv_namespace,
             rc.service_name AS recv_service,
             rc.cgroup AS recv_cgroup,
             rc.restart_score AS restart_score,
@@ -167,8 +169,8 @@ WITH
     pid_full_duplex_stats AS (
         SELECT
             period, 
-            send_machine_id, send_service, send_cgroup,
-            recv_machine_id, recv_service, recv_cgroup,
+            send_machine_id, send_namespace, send_service, send_cgroup,
+            recv_machine_id, recv_namespace, recv_service, recv_cgroup,
             SUM(period_cumulative_diff) AS period_cumulative_diff,
             SUM(cumulative_diff) AS cumulative_diff,
             MAX(cumulative_send_bytes) - MIN(cumulative_send_bytes) AS period_send_bytes,
@@ -178,16 +180,18 @@ WITH
         FROM pid_full_duplex_stats_ts p
         GROUP BY 
             period, 
-            send_machine_id, send_service, send_cgroup,
-            recv_machine_id, recv_service, recv_cgroup
+            send_machine_id, send_namespace, send_service, send_cgroup,
+            recv_machine_id, recv_namespace, recv_service, recv_cgroup
         ORDER BY send_machine_id, send_service, recv_machine_id, recv_service, period
     )
 SELECT 
     --metadata
     COALESCE(b.send_machine_id, c.send_machine_id) AS send_machine_id, 
+    COALESCE(b.send_namespace, c.send_namespace) AS send_namespace, 
     COALESCE(b.send_service, c.send_service) AS send_service, 
     COALESCE(b.send_cgroup, c.send_cgroup) AS send_cgroup,
     COALESCE(b.recv_machine_id, c.recv_machine_id) AS recv_machine_id, 
+    COALESCE(b.recv_namespace, c.recv_namespace) AS recv_namespace, 
     COALESCE(b.recv_service, c.recv_service) AS recv_service, 
     COALESCE(b.recv_cgroup, c.recv_cgroup) AS recv_cgroup, 
     --stats

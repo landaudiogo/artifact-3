@@ -188,5 +188,25 @@
                 "fault_target": "hotel-reservation:app=memcached-reserve-1-hotel-reservation-hotelres"
             }
         ]
+    },
+    {
+        "baseline": [1796986270.7257593, 1796986330.7257593],
+        "compare": [1796986331.0630202, 1796986396.7696447],
+        "faults": [
+            {
+                "type": "service-net-bandwidth",
+                "spec": {
+                    "namespace": "social-network", 
+                    "label_selector": "app=home-timeline-service"
+                }
+            },
+            {
+                "type": "service-cpu-reduce",
+                "spec": {
+                    "namespace": "online-boutique", 
+                    "label_selector": "app=recommendationservice"
+                }
+            }
+        ]
     }
 ]
