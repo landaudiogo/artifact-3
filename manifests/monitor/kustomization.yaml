@@ -7,16 +7,16 @@ helmCharts:
     releaseName: kube-prometheus-stack
     namespace: monitoring
     valuesFile: ./prometheus-values.yaml
-  - name: vector
-    repo: https://helm.vector.dev
-    releaseName: vector
-    namespace: monitoring
-    valuesFile: ./vector-values.yaml
+  # - name: vector
+  #   repo: https://helm.vector.dev
+  #   releaseName: vector
+  #   namespace: monitoring
+  #   valuesFile: ./vector-values.yaml
 
 resources:
   - ./namespace.yaml
-  - ./clickhouse.yaml
-  - ./vector.yaml
+  # - ./clickhouse.yaml
+  # - ./vector.yaml
 
-patches:
-  - path: ./patches/vector.yaml
+# patches:
+  # - path: ./patches/vector.yaml

@@ -12,6 +12,15 @@ coreDns:
 
 prometheus:
   prometheusSpec:
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 10Gi
+    retention: 180d
     enableOTLPReceiver: true
     nodeSelector:
       "kubernetes.io/hostname": "k8s-master"
