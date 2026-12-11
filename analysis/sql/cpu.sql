@@ -69,7 +69,7 @@ WITH
     ),
     rq_share AS (
         SELECT machine_id, pid, period, MAX(share) as share FROM (
-            SELECT machine_id, pid, tid, period, quantile(0.5)(rq_share) as share
+            SELECT machine_id, pid, tid, period, quantile(0.75)(rq_share) as share
             FROM taskstats_view
             WHERE rq_share is not null
             GROUP BY machine_id, pid, tid, period
@@ -84,7 +84,7 @@ SELECT
     COALESCE(b.pid, c.pid) AS pid,
     b.share AS baseline_rq,
     c.share AS compare_rq,
-    pow(GREATEST(compare_rq, baseline_rq) - baseline_rq, 2)/GREATEST(baseline_rq, 0.01) AS score
+    (GREATEST(compare_rq, baseline_rq) - baseline_rq)/GREATEST(baseline_rq, 0.01) AS score
 FROM (SELECT * FROM rq_share WHERE period = 0) b
 FULL OUTER JOIN (SELECT * FROM rq_share WHERE period = 1) c
     USING (machine_id, pid)

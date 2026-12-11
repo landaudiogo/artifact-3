@@ -148,5 +148,45 @@
                 "fault_target": "media-microservices:movie-review-mongodb"
             }
         ]
+    },
+    {
+        "baseline": [1796915300.1922174, 1796915360.1922174],
+        "compare": [1796915360.4822838, 1796915421.0902023],
+        "faults": [
+            {
+                "fault_type": "cpu",
+                "fault_target": "social-network:nginx-web-server"
+            }
+        ]
+    },
+    {
+        "baseline": [1796915929.9663954, 1796915989.9663954],
+        "compare": [1796915990.2405622, 1796916050.3283114],
+        "faults": [
+            {
+                "fault_type": "pod-delete",
+                "fault_target": "online-boutique:recommendationservice"
+            }
+        ]
+    },
+    {
+        "baseline": [1796916069.6882772, 1796916129.6882772],
+        "compare": [1796916130.0417032, 1796916190.1852717],
+        "faults": [
+            {
+                "fault_type": "net-bandwidth",
+                "fault_target": "social-network:home-timeline-service"
+            }
+        ]
+    },
+    {
+        "baseline": [1796917569.2680357, 1796917629.2680357],
+        "compare": [1796917629.4812937, 1796917690.2424123],
+        "faults": [
+            {
+                "fault_type": "cpu",
+                "fault_target": "hotel-reservation:app=memcached-reserve-1-hotel-reservation-hotelres"
+            }
+        ]
     }
 ]

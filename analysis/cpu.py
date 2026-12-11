@@ -49,12 +49,12 @@ def _():
 
     import datetime as dt
     from datetime import datetime
-    baseline = [1793620670.346346, 1793620730.346346]
+    baseline = [1796917569.2680357, 1796917629.2680357]
     baseline_start = datetime.fromtimestamp(baseline[0], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     baseline_end = datetime.fromtimestamp(baseline[1], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     print(baseline_start, baseline_end)
 
-    compare = [1793620730.6232169, 1793620791.7866766]
+    compare = [1796917629.4812937, 1796917690.2424123]
     compare_start = datetime.fromtimestamp(compare[0], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     compare_end = datetime.fromtimestamp(compare[1], dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
     print(compare_start, compare_end)
@@ -138,7 +138,7 @@ def _(baseline_end, baseline_start, compare_end, engine, mo):
             ),
             rq_share AS (
                 SELECT machine_id, pid, period, MAX(share) as share FROM (
-                    SELECT machine_id, pid, tid, period, quantile(0.5)(rq_share) as share
+                    SELECT machine_id, pid, tid, period, quantile(0.75)(rq_share) as share
                     FROM taskstats_view
                     WHERE rq_share is not null
                     GROUP BY machine_id, pid, tid, period
@@ -153,7 +153,7 @@ def _(baseline_end, baseline_start, compare_end, engine, mo):
             COALESCE(b.pid, c.pid) AS pid,
             b.share AS baseline_rq,
             c.share AS compare_rq,
-            pow(GREATEST(compare_rq, baseline_rq) - baseline_rq, 2)/GREATEST(baseline_rq, 0.01) AS score
+            (GREATEST(compare_rq, baseline_rq) - baseline_rq)/GREATEST(baseline_rq, 0.01) AS score
         FROM (SELECT * FROM rq_share WHERE period = 0) b
         FULL OUTER JOIN (SELECT * FROM rq_share WHERE period = 1) c
             USING (machine_id, pid)
