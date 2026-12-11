@@ -73,5 +73,5 @@ result = pd.concat([result, net.loc[:, ["label", "type", "score"]]], ignore_inde
 
 result = result.loc[result["score"] > 1, :].dropna().sort_values(by="score", ascending=False)
 
-for _, row in result.head(5).iterrows():
+for _, row in result.head(10).iterrows():
     print(f"{row["score"]:.2f}", row["type"], row["label"])
